@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#111111" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Password Security Tool</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <style>
+    :root{
+      color-scheme: dark;
+      --bg:#0d0f12; --panel:#171a1f; --panel2:#1e2229; --text:#f5f7fa;
+      --muted:#9aa4b2; --line:#2a3038; --good:#39d98a; --warn:#ffbf47; --bad:#ff5c5c;
+      --accent:#7aa2ff;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+    main{max-width:920px;margin:0 auto;padding:24px 16px 48px}
+    h1{font-size:clamp(26px,5vw,42px);margin:8px 0}
+    h2{font-size:20px;margin:0 0 14px}
+    p{color:var(--muted);line-height:1.5}
+    .notice{border:1px solid var(--line);background:var(--panel);padding:14px 16px;border-radius:14px;margin:16px 0}
+    .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+    @media(max-width:700px){.grid{grid-template-columns:1fr}}
+    .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;margin:14px 0}
+    label{display:block;font-size:13px;color:var(--muted);margin-bottom:7px}
+    input,textarea,select,button{
+      width:100%;border-radius:12px;border:1px solid var(--line);background:var(--panel2);
+      color:var(--text);padding:12px 13px;font-size:16px
+    }
+    textarea{min-height:140px;resize:vertical}
+    button{cursor:pointer;font-weight:700}
+    button.primary{background:var(--accent);color:#081225;border:none}
+    button.secondary{background:transparent}
+    .row{display:flex;gap:10px;align-items:center}
+    .row > *{flex:1}
+    .meter{height:12px;border-radius:999px;background:#2a3038;overflow:hidden;margin-top:12px}
+    .meter > div{height:100%;width:0%;background:var(--bad);transition:.2s}
+    .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
+    @media(max-width:700px){.stats{grid-template-columns:1fr}}
+    .stat{background:var(--panel2);border-radius:12px;padding:12px}
+    .stat b{display:block;font-size:18px;margin-top:4px}
+    ul{margin:8px 0 0 18px;padding:0;color:var(--muted)}
+    code{word-break:break-all}
+    .good{color:var(--good)} .warn{color:var(--warn)} .bad{color:var(--bad)}
+    .small{font-size:12px;color:var(--muted)}
+    .footer{margin-top:24px;font-size:12px;color:var(--muted)}
+    .inline-check{display:flex;gap:8px;align-items:center}
+    .inline-check input{width:auto}
+  </style>
+</head>
+<body>
+<main>
+  <h1>🔐 Password Security Tool</h1>
+  <p>Lokales Prüfwerkzeug für <strong>eigene</strong> Passwörter und Test-Hashes. Die Seite sendet keine Daten an einen Server.</p>
+
+  <div class="notice">
+    <strong>Datenschutz:</strong> Alle Berechnungen laufen in deinem Browser. Verwende den Hash-Test ausschließlich für Daten, die dir gehören oder für die du ausdrücklich autorisiert bist.
+  </div>
+
+  <section class="card">
+    <h2>1. Passwort analysieren</h2>
+    <label for="password">Passwort</label>
+    <div class="row">
+      <input id="password" type="password" autocomplete="off" spellcheck="false" placeholder="Passwort eingeben…" />
+      <button id="togglePw" class="secondary" type="button">Anzeigen</button>
+    </div>
+    <div class="meter"><div id="meterBar"></div></div>
+    <div id="scoreText" class="small" style="margin-top:8px">Noch kein Passwort eingegeben.</div>
+
+    <div class="stats">
+      <div class="stat"><span class="small">Länge</span><b id="lenStat">0</b></div>
+      <div class="stat"><span class="small">Geschätzte Entropie</span><b id="entropyStat">0 bit</b></div>
+      <div class="stat"><span class="small">Zeichenraum</span><b id="charsetStat">0</b></div>
+    </div>
+
+    <div class="grid">
+      <div>
+        <h3>Musterwarnungen</h3>
+        <ul id="warnings"><li>Keine Analyse.</li></ul>
+      </div>
+      <div>
+        <h3>Brute-Force-Schätzung</h3>
+        <label for="rate">Angriffe pro Sekunde</label>
+        <select id="rate">
+          <option value="1000">1.000/s – stark begrenztes Online-Szenario</option>
+          <option value="1000000">1 Mio./s</option>
+          <option value="1000000000">1 Mrd./s</option>
+          <option value="1000000000000">1 Bio./s – sehr schnelles Offline-Szenario</option>
+        </select>
+        <p id="crackEstimate">–</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>2. Starkes Passwort erzeugen</h2>
+    <div class="grid">
+      <div>
+        <label for="genLen">Länge</label>
+        <input id="genLen" type="number" min="12" max="128" value="24" />
+      </div>
+      <div>
+        <label>Zeichentypen</label>
+        <div class="inline-check"><input id="lower" type="checkbox" checked><span>Kleinbuchstaben</span></div>
+        <div class="inline-check"><input id="upper" type="checkbox" checked><span>Großbuchstaben</span></div>
+        <div class="inline-check"><input id="digits" type="checkbox" checked><span>Ziffern</span></div>
+        <div class="inline-check"><input id="symbols" type="checkbox" checked><span>Sonderzeichen</span></div>
+      </div>
+    </div>
+    <button id="generate" class="primary" type="button" style="margin-top:12px">Passwort generieren</button>
+    <div style="margin-top:12px">
+      <label for="generated">Generiertes Passwort</label>
+      <div class="row">
+        <input id="generated" readonly />
+        <button id="copyGen" class="secondary" type="button">Kopieren</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>3. Eigene SHA‑256-Test-Hashes prüfen</h2>
+    <p class="small">
+      Diese Funktion vergleicht einen von dir eingegebenen SHA‑256-Hash mit einer <strong>lokalen</strong> Wortliste.
+      Maximal 20.000 Kandidaten pro Lauf, damit dies ein kontrollierter Sicherheitscheck bleibt.
+    </p>
+
+    <label for="targetHash">SHA‑256-Hash (64 Hex-Zeichen)</label>
+    <input id="targetHash" autocomplete="off" spellcheck="false" placeholder="z. B. 5e8848…"/>
+    <label for="wordlist" style="margin-top:12px">Wortliste – ein Kandidat pro Zeile</label>
+    <textarea id="wordlist" placeholder="password&#10;Passwort123&#10;mein-test-passwort"></textarea>
+
+    <div class="row" style="margin-top:12px">
+      <button id="checkHash" class="primary" type="button">Lokalen Hash-Test starten</button>
+      <button id="clearHash" class="secondary" type="button">Leeren</button>
+    </div>
+    <p id="hashResult">Noch kein Test ausgeführt.</p>
+  </section>
+
+  <div class="footer">
+    Hinweis: Entropie- und Zeitangaben sind Näherungen. Reale Angriffsgeschwindigkeiten hängen vom Hash-/KDF-Verfahren, Salt, Hardware und Rate-Limits ab.
+  </div>
+</main>
+
+<script>
+(() => {
+  const pw = document.getElementById('password');
+  const rate = document.getElementById('rate');
+  const meterBar = document.getElementById('meterBar');
+  const scoreText = document.getElementById('scoreText');
+  const lenStat = document.getElementById('lenStat');
+  const entropyStat = document.getElementById('entropyStat');
+  const charsetStat = document.getElementById('charsetStat');
+  const warningsEl = document.getElementById('warnings');
+  const crackEstimate = document.getElementById('crackEstimate');
+
+  const common = ['password','passwort','123456','12345678','qwerty','admin','letmein','welcome','iloveyou','abc123'];
+
+  function charsetSize(s){
+    let n=0;
+    if(/[a-z]/.test(s)) n+=26;
+    if(/[A-Z]/.test(s)) n+=26;
+    if(/[0-9]/.test(s)) n+=10;
+    if(/[^A-Za-z0-9]/.test(s)) n+=33;
+    return n;
+  }
+
+  function entropy(s){
+    const pool = charsetSize(s);
+    if(!s.length || !pool) return 0;
+    return s.length * Math.log2(pool);
+  }
+
+  function humanTime(seconds){
+    if(!isFinite(seconds)) return 'praktisch unendlich';
+    if(seconds < 1) return '< 1 Sekunde';
+    const units = [
+      ['Sekunden',1],['Minuten',60],['Stunden',3600],['Tage',86400],
+      ['Jahre',31557600],['Mio. Jahre',31557600*1e6],['Mrd. Jahre',31557600*1e9]
+    ];
+    let best = units[0];
+    for(const u of units){ if(seconds >= u[1]) best=u; }
+    const value = seconds / best[1];
+    return `${value >= 100 ? value.toFixed(0) : value.toFixed(2)} ${best[0]}`;
+  }
+
+  function analyze(){
+    const s = pw.value;
+    const pool = charsetSize(s);
+    let e = entropy(s);
+    const warns = [];
+    const lower = s.toLowerCase();
+
+    if(s.length < 12) warns.push('Weniger als 12 Zeichen.');
+    if(!/[a-z]/.test(s)) warns.push('Keine Kleinbuchstaben.');
+    if(!/[A-Z]/.test(s)) warns.push('Keine Großbuchstaben.');
+    if(!/[0-9]/.test(s)) warns.push('Keine Ziffern.');
+    if(!/[^A-Za-z0-9]/.test(s)) warns.push('Keine Sonderzeichen.');
+    if(/(.)\1{2,}/.test(s)) { warns.push('Wiederholte Zeichen erkannt.'); e *= .85; }
+    if(/0123|1234|2345|3456|4567|5678|6789|abcd|bcde|cdef|qwerty/i.test(s)) { warns.push('Einfache Sequenz erkannt.'); e *= .75; }
+    if(common.some(x => lower.includes(x))) { warns.push('Sehr häufiges Passwort-/Wortmuster erkannt.'); e *= .55; }
+    if(/^[A-Za-z]+[0-9]{1,4}[!?.]?$/.test(s)) { warns.push('Typisches Wort+Zahl-Muster erkannt.'); e *= .7; }
+
+    e = Math.max(0, e);
+
+    lenStat.textContent = s.length;
+    charsetStat.textContent = pool;
+    entropyStat.textContent = `${e.toFixed(1)} bit`;
+
+    let score = 0;
+    if(e >= 28) score = 1;
+    if(e >= 40) score = 2;
+    if(e >= 60) score = 3;
+    if(e >= 80) score = 4;
+    if(e >= 100) score = 5;
+
+    const labels = ['Sehr schwach','Schwach','Mittel','Gut','Sehr gut','Extrem stark'];
+    const widths = [5,20,40,60,80,100];
+    const colors = ['#ff5c5c','#ff5c5c','#ffbf47','#ffbf47','#39d98a','#39d98a'];
+    meterBar.style.width = s ? widths[score]+'%' : '0%';
+    meterBar.style.background = colors[score];
+    scoreText.textContent = s ? `${labels[score]} – geschätzte ${e.toFixed(1)} bit effektive Entropie.` : 'Noch kein Passwort eingegeben.';
+
+    warningsEl.innerHTML = '';
+    if(!s){
+      warningsEl.innerHTML='<li>Keine Analyse.</li>';
+    } else if(!warns.length){
+      warningsEl.innerHTML='<li class="good">Keine offensichtlichen einfachen Muster erkannt.</li>';
+    } else {
+      warns.forEach(w => {
+        const li=document.createElement('li'); li.textContent=w; warningsEl.appendChild(li);
+      });
+    }
+
+    const guesses = Math.pow(2, Math.min(e, 1024)) / 2;
+    const sec = guesses / Number(rate.value);
+    crackEstimate.textContent = s ? `Ø geschätzt: ${humanTime(sec)} bei ${Number(rate.value).toLocaleString('de-DE')} Versuchen/s.` : '–';
+  }
+
+  pw.addEventListener('input', analyze);
+  rate.addEventListener('change', analyze);
+  document.getElementById('togglePw').addEventListener('click', () => {
+    pw.type = pw.type === 'password' ? 'text' : 'password';
+    document.getElementById('togglePw').textContent = pw.type === 'password' ? 'Anzeigen' : 'Verbergen';
+  });
+
+  function secureRandomInt(max){
+    const arr = new Uint32Array(1);
+    const limit = Math.floor(0x100000000 / max) * max;
+    let x;
+    do { crypto.getRandomValues(arr); x = arr[0]; } while(x >= limit);
+    return x % max;
+  }
+
+  document.getElementById('generate').addEventListener('click', () => {
+    const len = Math.max(12, Math.min(128, Number(document.getElementById('genLen').value)||24));
+    let chars='';
+    if(document.getElementById('lower').checked) chars+='abcdefghijklmnopqrstuvwxyz';
+    if(document.getElementById('upper').checked) chars+='ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    if(document.getElementById('digits').checked) chars+='0123456789';
+    if(document.getElementById('symbols').checked) chars+='!@#$%^&*()-_=+[]{};:,.?/|~';
+    if(!chars){ alert('Wähle mindestens einen Zeichentyp.'); return; }
+    let out='';
+    for(let i=0;i<len;i++) out += chars[secureRandomInt(chars.length)];
+    document.getElementById('generated').value=out;
+  });
+
+  document.getElementById('copyGen').addEventListener('click', async () => {
+    const v=document.getElementById('generated').value;
+    if(!v) return;
+    try{ await navigator.clipboard.writeText(v); }
+    catch{ document.getElementById('generated').select(); document.execCommand('copy'); }
+  });
+
+  async function sha256Hex(text){
+    const data = new TextEncoder().encode(text);
+    const digest = await crypto.subtle.digest('SHA-256', data);
+    return [...new Uint8Array(digest)].map(b=>b.toString(16).padStart(2,'0')).join('');
+  }
+
+  document.getElementById('checkHash').addEventListener('click', async () => {
+    const out = document.getElementById('hashResult');
+    const target = document.getElementById('targetHash').value.trim().toLowerCase();
+    if(!/^[a-f0-9]{64}$/.test(target)){
+      out.innerHTML='<span class="bad">Ungültiger SHA‑256-Hash. Erwartet werden 64 Hex-Zeichen.</span>';
+      return;
+    }
+    let words = document.getElementById('wordlist').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+    if(!words.length){ out.innerHTML='<span class="bad">Die Wortliste ist leer.</span>'; return; }
+    if(words.length > 20000) words = words.slice(0,20000);
+
+    out.textContent = `Prüfe ${words.length.toLocaleString('de-DE')} lokale Kandidaten…`;
+    for(let i=0;i<words.length;i++){
+      const h = await sha256Hex(words[i]);
+      if(h === target){
+        out.innerHTML = `<span class="good">Treffer gefunden:</span> <code>${escapeHtml(words[i])}</code> <span class="small">(Kandidat ${i+1})</span>`;
+        return;
+      }
+      if(i % 250 === 0) await new Promise(r=>setTimeout(r,0));
+    }
+    out.innerHTML='<span class="warn">Kein Treffer in der bereitgestellten lokalen Wortliste.</span>';
+  });
+
+  document.getElementById('clearHash').addEventListener('click', () => {
+    document.getElementById('targetHash').value='';
+    document.getElementById('wordlist').value='';
+    document.getElementById('hashResult').textContent='Noch kein Test ausgeführt.';
+  });
+
+  function escapeHtml(s){
+    return s.replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m]));
+  }
+
+  if('serviceWorker' in navigator && location.protocol.startsWith('http')){
+    navigator.serviceWorker.register('./sw.js').catch(()=>{});
+  }
+})();
+</script>
+</body>
+</html>
